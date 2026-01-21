@@ -1,0 +1,123 @@
+# =============================================================================
+# Configurable Data Pipeline Demo - All Pipelines and Schedules
+# =============================================================================
+#
+# This demo shows how configuration flows:
+# 1. YAML sets DEFAULT values (can include environment variables)
+# 2. Environment variables are resolved at load time
+# 3. Users can OVERRIDE any value in the Launchpad before running
+#
+# Environment variable syntax: ${VAR_NAME:default_value}
+#   - If VAR_NAME is set, use its value
+#   - Otherwise, use default_value
+#
+# =============================================================================
+
+# =============================================================================
+# SALES PIPELINE
+# =============================================================================
+#
+# Uses environment variables for production configuration.
+# Set these env vars to override defaults:
+#   - SALES_API_ENDPOINT
+#   - SALES_DB_URL
+#   - SALES_BATCH_SIZE
+#   - DEMO_MODE
+
+type: configurable_pipeline.components.ConfigurableDataPipelineComponent
+attributes:
+  pipeline_name: sales
+  demo_mode: true  # Override with DEMO_MODE env var if needed
+
+  date_range:
+    start_date: "2024-01-01"
+    end_date: "2024-06-30"
+    include_today: false
+
+  environment:
+    environment: dev
+    api_endpoint: "https://api.sales-system.example.com/v2"
+    database_connection: "postgresql://localhost:5432/sales_db"
+    enable_ssl: true
+
+  processing:
+    batch_size: 5000
+    max_retries: 3
+    filter_expression: "status = 'completed'"
+    output_format: parquet
+    enable_deduplication: true
+    compression: snappy
+    run_ids: [1, 2]  # Default run IDs - can override to [1, 2, 3] at runtime
+
+---
+# =============================================================================
+# MARKETING PIPELINE
+# =============================================================================
+#
+# Different configuration showing how the same component
+# can have different defaults per instance.
+
+type: configurable_pipeline.components.ConfigurableDataPipelineComponent
+attributes:
+  pipeline_name: marketing
+  demo_mode: true
+
+  date_range:
+    start_date: "2024-10-01"
+    end_date: "2024-12-31"
+    include_today: true
+
+  environment:
+    environment: staging
+    api_endpoint: "https://staging.marketing-api.example.com/v1"
+    database_connection: "postgresql://staging-db:5432/marketing"
+    enable_ssl: true
+
+  processing:
+    batch_size: 10000
+    max_retries: 5
+    filter_expression: "campaign_active = true"
+    output_format: csv
+    enable_deduplication: true
+    compression: gzip
+    run_ids: [100, 200, 300]  # Marketing uses different run IDs
+
+---
+# =============================================================================
+# SCHEDULES
+# =============================================================================
+
+# Daily Sales Pipeline - 6 AM UTC daily
+type: configurable_pipeline.components.ScheduledJobComponent
+attributes:
+  job_name: daily_sales_pipeline
+  cron_schedule: "0 6 * * *"
+  asset_keys:
+    - "raw/sales_ingested"
+    - "processed/sales_cleaned"
+    - "processed/sales_aggregated"
+    - "enriched/sales_enriched"
+    - "export/sales_output"
+
+---
+# Weekly Marketing Pipeline - Monday 8 AM UTC
+type: configurable_pipeline.components.ScheduledJobComponent
+attributes:
+  job_name: weekly_marketing_pipeline
+  cron_schedule: "0 8 * * 1"
+  asset_keys:
+    - "raw/marketing_ingested"
+    - "processed/marketing_cleaned"
+    - "processed/marketing_aggregated"
+    - "enriched/marketing_enriched"
+    - "export/marketing_output"
+
+---
+# Hourly Export Job
+type: configurable_pipeline.components.ScheduledJobComponent
+attributes:
+  job_name: hourly_exports
+  cron_schedule: "0 * * * *"
+  asset_keys:
+    - "export/sales_output"
+    - "export/marketing_output"
